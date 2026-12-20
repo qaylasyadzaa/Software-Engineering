@@ -1,0 +1,294 @@
+\section{Algoritma Kerja Sistem}
+\label{sec:5.3}
+
+Bagian ini menjabarkan logika proses dari masing-masing \emph{use case} dalam
+bentuk \emph{pseudocode} terstruktur berbasis kelas, sebagai penjabaran lebih
+rinci dari pesan-pesan yang telah digambarkan pada \emph{sequence diagram}
+(Bagian~\ref{sec:5.1}) serta langkah-langkah pada deskripsi \emph{use case}
+di Bab 23 buku acuan, termasuk \emph{alternative sequence} untuk kondisi darurat
+(\emph{emergency situation}).
+
+Pseudocode disusun dalam struktur kelas (\emph{class-based pseudocode}) agar
+terlihat jelas fungsi mana yang menjadi tanggung jawab kelas mana. Terdapat
+dua kelas utama yang mengandung keempat algoritma:
+\begin{itemize}
+  \item \textbf{OperatorInteraction} --- menangani dua \emph{use case} yang
+    dipicu langsung oleh operator (komunikasi sinkron,
+    pola \emph{Multiple Client/Single Service}).
+  \item \textbf{RemoteSensorComponent} --- menangani dua \emph{use case} yang
+    dipicu oleh kejadian dari sensor atau sistem eksternal (komunikasi
+    asinkron, pola \emph{Subscription/Notification}).
+\end{itemize}
+
+Sebelum menjabarkan algoritma, Tabel~\ref{tab:ringkasan-kelas} merangkum
+seluruh kelas yang terlibat beserta stereotipe dan perannya masing-masing
+sebagai referensi.
+
+% ----------------------------------------------------------------
+%  TABEL RINGKASAN KELAS
+%  Requires: \usepackage{booktabs}, \usepackage{tabularx},
+%            \usepackage{colortbl}, \usepackage{xcolor}
+% ----------------------------------------------------------------
+
+% Definisikan warna header di sini agar tidak bergantung pada opsi [table]
+\definecolor{headerblue}{RGB}{31,56,100}
+\definecolor{rowgray}{RGB}{242,242,242}
+
+% Tabel non-float: tidak melayang, langsung muncul di posisi ini
+% Requires: \usepackage{caption} untuk \captionof
+\begingroup
+  \renewcommand{\arraystretch}{1.4}
+  \setlength{\tabcolsep}{6pt}
+  \small
+  \captionof{table}{Ringkasan Peran Kelas dalam Algoritma}
+  \label{tab:ringkasan-kelas}
+  \vspace{4pt}
+  \begin{tabularx}{\textwidth}{|>{\bfseries}p{5.5cm}|p{3.2cm}|X|}
+    \hline
+    \rowcolor{headerblue}
+    \textcolor{white}{\textbf{Nama Kelas}} &
+    \textcolor{white}{\textbf{Stereotipe / Layer}} &
+    \textcolor{white}{\textbf{Peran dalam Sistem}} \\
+    \hline
+    OperatorInteraction
+      & \emph{User Interaction}
+      & Menerima permintaan operator dan menampilkan hasil ke UI \\
+    \hline
+    \rowcolor{rowgray}
+    AlarmService
+      & \emph{Service}
+      & Mengelola data alarm, \emph{subscriber}, dan pengiriman notifikasi alarm \\
+    \hline
+    MonitoringDataService
+      & \emph{Service}
+      & Mengelola data pemantauan, \emph{subscriber}, dan notifikasi \emph{event} \\
+    \hline
+    \rowcolor{rowgray}
+    MonitoringSensorComponent
+      & \emph{Input Component}\newline\emph{(boundary)}
+      & Menerima data langsung dari sensor fisik \\
+    \hline
+    RemoteSystemProxy
+      & \emph{Proxy Component}\newline\emph{(boundary)}
+      & Perantara antara sistem eksternal dan layanan internal \\
+    \hline
+    \rowcolor{rowgray}
+    RemoteSensorComponent
+      & \emph{Boundary (superclass)}
+      & Superclass abstrak dari \textbf{MonitoringSensorComponent}
+        dan \textbf{RemoteSystemProxy} \\
+    \hline
+    AlarmWindow
+      & \emph{User Interaction}
+      & Menampilkan notifikasi alarm kepada operator (\emph{subscriber}) \\
+    \hline
+    \rowcolor{rowgray}
+    EventMonitoringWindow
+      & \emph{User Interaction}
+      & Menampilkan notifikasi pembaruan data pemantauan kepada operator \\
+    \hline
+    AlarmDataRepository
+      & \emph{Data Store}
+      & Menyimpan rekaman alarm yang masuk \\
+    \hline
+    \rowcolor{rowgray}
+    MonitoringDataRepository
+      & \emph{Data Store}
+      & Menyimpan status terkini setiap sensor \\
+    \hline
+  \end{tabularx}
+\endgroup
+\vspace{6pt}
+
+% ----------------------------------------------------------------
+%  KELAS 1 : OperatorInteraction
+% ----------------------------------------------------------------
+\subsection*{CLASS \textbf{OperatorInteraction}}
+
+\begin{algorithm}[H]
+  \DontPrintSemicolon
+  \SetKwInOut{Input}{Input}
+  \SetKwInOut{Output}{Output}
+  \SetKwComment{tcp}{$\triangleright$ }{}
+  \caption{Algoritma \textsc{ViewAlarms} (Use Case View Alarms)}
+  \Input{\textit{request} dari operator, dengan \textit{request.type}
+    $\in \{\text{LIHAT},\ \text{LANGGAN},\ \text{BATAL\_LANGGAN}\}$}
+  \Output{informasi alarm atau \emph{acknowledgment} yang ditampilkan ke operator}
+  \BlankLine
+  \tcp*[l]{\textbf{CLASS} OperatorInteraction :}
+  \tcp*[l]{\quad\textbf{METHOD} viewAlarms(\textit{request}) :}
+  \BlankLine
+  OperatorInteraction menerima \textit{request} dari MonitoringOperator
+    \tcp*{pesan S1}
+  OperatorInteraction memanggil \textsc{AlarmService.alarmRequest(request)}
+    \tcp*{pesan S1.1}
+  \BlankLine
+  \tcp*[l]{\quad\quad\textit{// eksekusi berlanjut di dalam AlarmService :}}
+  \BlankLine
+  \uIf{request.type == LIHAT}{
+    alarmData $\leftarrow$ AlarmService membaca seluruh alarm aktif
+      dari AlarmDataRepository\;
+  }
+  \uElseIf{request.type == LANGGAN}{
+    AlarmService mendaftarkan \textit{notificationHandle} operator
+      ke daftar \textit{subscriber} sesuai jenis alarm\;
+    alarmData $\leftarrow$ ack\;
+  }
+  \Else{
+    AlarmService menghapus \textit{notificationHandle} operator
+      dari daftar \textit{subscriber}\;
+    alarmData $\leftarrow$ ack\;
+  }
+  \BlankLine
+  \tcp*[l]{\quad\quad\textit{// kembali ke OperatorInteraction :}}
+  \BlankLine
+  AlarmService mengembalikan alarmData ke OperatorInteraction
+    \tcp*{pesan S1.2}
+  \If{status sistem == DARURAT}{
+    OperatorInteraction menampilkan pesan peringatan darurat\;
+  }
+  OperatorInteraction menampilkan alarmData ke operator
+    \tcp*{pesan S1.3}
+\end{algorithm}
+
+\begin{algorithm}[H]
+  \DontPrintSemicolon
+  \SetKwInOut{Input}{Input}
+  \SetKwInOut{Output}{Output}
+  \SetKwComment{tcp}{$\triangleright$ }{}
+  \caption{Algoritma \textsc{ViewMonitoringData} (Use Case View Monitoring Data)}
+  \Input{\textit{request} dari operator untuk satu atau lebih lokasi sensor}
+  \Output{status sensor (nilai, batas atas, batas bawah, status alarm)
+    ditampilkan ke operator}
+  \BlankLine
+  \tcp*[l]{\textbf{CLASS} OperatorInteraction :}
+  \tcp*[l]{\quad\textbf{METHOD} viewMonitoringData(\textit{request}) :}
+  \BlankLine
+  OperatorInteraction menerima \textit{request} dari MonitoringOperator
+    \tcp*{pesan V1}
+  OperatorInteraction memanggil
+    \textsc{MonitoringDataService.monitoringRequest(request)}
+    \tcp*{pesan V1.1}
+  \BlankLine
+  \tcp*[l]{\quad\quad\textit{// eksekusi berlanjut di dalam MonitoringDataService :}}
+  \BlankLine
+  \uIf{request.type == LIHAT}{
+    monitoringData $\leftarrow$ MonitoringDataService membaca status terkini
+      tiap sensor dari MonitoringDataRepository\;
+  }
+  \Else{
+    MonitoringDataService mendaftarkan/menghapus \textit{notificationHandle}
+      operator pada daftar \textit{subscriber} status pemantauan\;
+    monitoringData $\leftarrow$ ack\;
+  }
+  \BlankLine
+  \tcp*[l]{\quad\quad\textit{// kembali ke OperatorInteraction :}}
+  \BlankLine
+  MonitoringDataService mengembalikan monitoringData ke OperatorInteraction
+    \tcp*{pesan V1.2}
+  \If{status sistem == DARURAT}{
+    OperatorInteraction menampilkan pesan peringatan darurat\;
+  }
+  OperatorInteraction menampilkan monitoringData ke operator
+    \tcp*{pesan V1.3}
+\end{algorithm}
+
+% ----------------------------------------------------------------
+%  KELAS 2 : RemoteSensorComponent
+% ----------------------------------------------------------------
+\subsection*{CLASS \textbf{RemoteSensorComponent}}
+
+\begin{algorithm}[H]
+  \DontPrintSemicolon
+  \SetKwInOut{Input}{Input}
+  \SetKwInOut{Output}{Output}
+  \SetKwComment{tcp}{$\triangleright$ }{}
+  \caption{Algoritma \textsc{GenerateAlarm} (Use Case Generate Alarm)}
+  \Input{data sensor mentah dari RemoteSensor
+    (MonitoringSensor / RemoteSystem)}
+  \Output{rekaman alarm baru tersimpan; notifikasi terkirim ke
+    \textit{subscriber}}
+  \BlankLine
+  \tcp*[l]{\textbf{CLASS} RemoteSensorComponent :}
+  \tcp*[l]{\quad\textbf{METHOD} generateAlarm(\textit{sensorInput}) :}
+  \BlankLine
+  RemoteSensorComponent menerima \textit{sensorInput} dari RemoteSensor
+    \tcp*{pesan M1}
+  \If{sensorInput.nilai $>$ batasAtas \textbf{atau}
+      sensorInput.nilai $<$ batasBawah}{
+    bentuk objek \textit{alarm} (nama, deskripsi, lokasi, \textit{severity})\;
+    RemoteSensorComponent mengirim \textsc{AlarmService.post(alarm)}
+      secara \textbf{asinkron}
+      \tcp*{pesan M2}
+    \BlankLine
+    \tcp*[l]{\quad\quad\textit{// eksekusi berlanjut di dalam AlarmService :}}
+    \BlankLine
+    AlarmService menyimpan \textit{alarm} ke AlarmDataRepository\;
+    \ForEach{operator \emph{pada} daftar \textit{subscriber} jenis alarm ini}{
+      AlarmService mengirim \textsc{alarmNotify(alarm)}
+        \tcp*{pesan M3}
+      \BlankLine
+      \tcp*[l]{\quad\quad\quad\textit{// eksekusi berlanjut di dalam AlarmWindow :}}
+      \BlankLine
+      AlarmWindow menampilkan info alarm ke operator
+        \tcp*{pesan M4}
+      \If{alarm.severity == TINGGI}{
+        AlarmWindow menampilkan peringatan berkedip
+          (\emph{flashing warning})\;
+      }
+    }
+  }
+  \Else{
+    RemoteSensorComponent tidak melakukan aksi lebih lanjut
+      (kondisi normal)\;
+  }
+\end{algorithm}
+
+\begin{algorithm}[H]
+  \DontPrintSemicolon
+  \SetKwInOut{Input}{Input}
+  \SetKwInOut{Output}{Output}
+  \SetKwComment{tcp}{$\triangleright$ }{}
+  \caption{Algoritma \textsc{GenerateMonitoringData}
+    (Use Case Generate Monitoring Data)}
+  \Input{data sensor mentah dari RemoteSensor
+    (MonitoringSensor / RemoteSystem)}
+  \Output{status pemantauan diperbarui; notifikasi terkirim ke
+    \textit{subscriber}}
+  \BlankLine
+  \tcp*[l]{\textbf{CLASS} RemoteSensorComponent :}
+  \tcp*[l]{\quad\textbf{METHOD} generateMonitoringData(\textit{sensorInput}) :}
+  \BlankLine
+  RemoteSensorComponent menerima \textit{sensorInput} dari RemoteSensor
+    \tcp*{pesan N1}
+  bentuk objek \textit{monitoringData}
+    (nilai, batasAtas, batasBawah, statusAlarm)\;
+  RemoteSensorComponent mengirim
+    \textsc{MonitoringDataService.post(monitoringData)}
+    secara \textbf{asinkron}
+    \tcp*{pesan N2}
+  \BlankLine
+  \tcp*[l]{\quad\quad\textit{// eksekusi berlanjut di dalam MonitoringDataService :}}
+  \BlankLine
+  MonitoringDataService memperbarui MonitoringDataRepository\;
+  \ForEach{operator \emph{pada} daftar \textit{subscriber}
+      status pemantauan}{
+    MonitoringDataService mengirim
+      \textsc{eventNotify(monitoringData)}
+      \tcp*{pesan N3}
+    \BlankLine
+    \tcp*[l]{\quad\quad\quad\textit{// eksekusi berlanjut di dalam EventMonitoringWindow :}}
+    \BlankLine
+    EventMonitoringWindow menampilkan info status terbaru ke operator
+      \tcp*{pesan N4}
+  }
+\end{algorithm}
+
+Keempat algoritma di atas memiliki kompleksitas waktu $O(n)$ pada kasus
+terburuk, dengan $n$ adalah jumlah \emph{subscriber} yang harus dinotifikasi
+(pada \textsc{GenerateAlarm} dan \textsc{GenerateMonitoringData}) ---
+sesuai pola \emph{Subscription/Notification (Multicast)} yang dijelaskan
+pada Bagian 23.5.3 buku acuan. Algoritma \textsc{ViewAlarms} dan
+\textsc{ViewMonitoringData} bersifat $O(1)$ terhadap satu permintaan karena
+hanya melibatkan satu kali pembacaan/penulisan data tanpa perulangan terhadap
+banyak \emph{client} lain.
